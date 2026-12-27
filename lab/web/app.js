@@ -4,7 +4,7 @@ import { loadVision } from './vision.js';
 import { ask } from './agent.js';
 
 const TXT = {
-  ar: { title: 'معمل EdgeCam للسباقات', yellow: 'علم أصفر: هدّي السرعة', brakeBtn: 'فرامل', kmh: 'كم/س', loading: 'بنجهّز الحلبة…', eye: 'كاميرا الـ AI', replay: 'إعادة', counted: 'عدّها الـ AI', real: 'العدد الحقيقي', error: 'خطأ السرعة (كم/س)',
+  ar: { by: 'تصميم', title: 'معمل EdgeCam للسباقات', yellow: 'علم أصفر: هدّي السرعة', brakeBtn: 'فرامل', kmh: 'كم/س', loading: 'بنجهّز الحلبة…', eye: 'كاميرا الـ AI', replay: 'إعادة', counted: 'عدّها الـ AI', real: 'العدد الحقيقي', error: 'خطأ السرعة (كم/س)',
     time: 'وقت السباق', weather: 'الجو', speed: 'سرعة المحاكاة', cars: 'عدد العربيات', driver: 'مين اللي بيسوق؟', driveHelp: 'سوق العربية الحمرا رقم 7. البنزين تلقائي، وعليك الاتجاه والفرامل: من أزرار الشاشة أو أسهم الكيبورد.',
     onTrack: 'حوادث على الحلبة', stopCar: 'وقّف عربية', walk: 'شخص جنب الحلبة', testHelp: 'اعمل حادثة وشوف الـ AI هيكتشفها ولا لأ.', faults: 'أعطال الكاميرا', noise: 'تشويش الصورة', limit: 'حد السرعة (كم/س)', auto: 'العلم الأصفر التلقائي', autoHelp: 'لو الـ AI شاف عربية واقفة أو شخص، كل العربيات بتهدّي لوحدها.', log: 'السجل', askBtn: 'اسأل', clips: 'تسجيلات الجهاز',
     left: 'شمال', right: 'يمين', tabs: { scene: 'السباق', test: 'اختبار', ai: 'النتائج', ask: 'اسأل', device: 'الجهاز' }, cams: { tv: 'بث تلفزيوني', chase: 'ورا العربية', hood: 'من جوه', heli: 'هليكوبتر', cctv: 'كاميرا الـ AI' },
@@ -12,7 +12,7 @@ const TXT = {
     h: { ok: 'شغالة', loss: 'مفيش إشارة', frozen: 'الصورة مجمّدة', learn: 'بتتعلم المشهد' }, ev: { pass: 'عربية عدّت', stopped: 'عربية واقفة', person: 'شخص جنب الحلبة', over: 'تعدّت السرعة' }, play: 'إعادة', empty: 'لسه مفيش أحداث. أول عربية هتظهر هنا.', bad: n => `${n} فريم تالف اتشال`,
     page: 'بيشتغل كله جوه المتصفح', dev: 'متوصل ببرنامج الجهاز nvrd', hold: 'العربية هتقف قدام الكاميرا بعد ثواني.', walkGo: 'الشخص داخل قدام الكاميرا.', busy: 'فيه حادثة شغالة دلوقتي. استنى لما تخلص.', nogl: 'المتصفح ده مش بيدعم WebGL2. جرّب Chrome أو Safari حديث.', cut: 'اقطع الكهرباء', on: 'رجّع الكهرباء', off: 'الجهاز مطفي',
     dstat: s => `${s.fps.toFixed(1)} فريم/ثانية، ${s.corrupt} فريم تالف، ${(s.used_bytes / 1048576).toFixed(1)} MB تسجيلات`, clip: { ready: 'شغّل', recovered: 'شغّل (مسترجع)', recording: 'بيتسجل', failed: 'فشل', expired: 'اتمسح' }, ph: 'اكتب سؤالك', hello: 'اسألني عن أي حاجة الكاميرا سجلتها.', chips: ['أسرع عربية؟', 'كام عربية عدّت؟', 'كام مخالفة؟', 'فيه حوادث؟', 'دقة الـ AI؟', 'حالة الكاميرا؟'], other: 'English' },
-  en: { title: 'EdgeCam race lab', yellow: 'Yellow flag: slow down', brakeBtn: 'Brake', kmh: 'km/h', loading: 'Preparing the circuit…', eye: 'AI camera', replay: 'Replay', counted: 'Counted by AI', real: 'Actual count', error: 'Speed error (km/h)',
+  en: { by: 'By', title: 'EdgeCam race lab', yellow: 'Yellow flag: slow down', brakeBtn: 'Brake', kmh: 'km/h', loading: 'Preparing the circuit…', eye: 'AI camera', replay: 'Replay', counted: 'Counted by AI', real: 'Actual count', error: 'Speed error (km/h)',
     time: 'Time of day', weather: 'Weather', speed: 'Simulation speed', cars: 'Number of cars', driver: 'Who is driving?', driveHelp: 'Drive the red number 7. Throttle is automatic: you steer and brake, with the on-screen buttons or the arrow keys.',
     onTrack: 'Track incidents', stopCar: 'Stop a car', walk: 'Person by the track', testHelp: 'Cause an incident and see whether the AI catches it.', faults: 'Camera faults', noise: 'Image noise', limit: 'Speed limit (km/h)', auto: 'Automatic yellow flag', autoHelp: 'When the AI sees a stopped car or a person, every car slows down by itself.', log: 'Log', askBtn: 'Ask', clips: 'Device recordings',
     left: 'Left', right: 'Right', tabs: { scene: 'Race', test: 'Test', ai: 'Results', ask: 'Ask', device: 'Device' }, cams: { tv: 'TV broadcast', chase: 'Chase', hood: 'On board', heli: 'Helicopter', cctv: 'AI camera' },
@@ -56,7 +56,7 @@ function texts() {
   const x = t(); document.documentElement.lang = S.lang; document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = x[e.dataset.t];
   for (const e of document.querySelectorAll('[data-l]')) e.setAttribute('aria-label', x[e.dataset.l]);
-  $('lang').textContent = x.other; $('lang').lang = S.lang === 'ar' ? 'en' : 'ar'; $('mode').textContent = device ? x.dev : x.page; $('q').placeholder = x.ph; $('q').setAttribute('aria-label', x.ph); $('ans').textContent = x.hello;
+  $('lang').textContent = x.other; $('lang').lang = S.lang === 'ar' ? 'en' : 'ar'; $('mode').textContent = device ? x.dev : x.page; $('by').replaceChildren(`${x.by} `, Object.assign(el('bdi', 'Abdelrahman Kotb'), { lang: 'en' })); $('q').placeholder = x.ph; $('q').setAttribute('aria-label', x.ph); $('ans').textContent = x.hello;
   for (const [k, [g, keys]] of Object.entries(SEG)) buttons(document.querySelector(`[data-seg=${k}]`), keys, i => label(g, i), S[k], v => set(k, v));
   buttons($('cams'), Object.keys(x.cams), k => x.cams[k], S.cam, v => set('cam', v));
   buttons($('tabs'), Object.keys(x.tabs).filter(k => k !== 'device' || device), k => x.tabs[k], S.tab, v => set('tab', v), 'aria-selected');

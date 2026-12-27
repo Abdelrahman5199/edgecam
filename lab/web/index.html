@@ -45,7 +45,7 @@ form{display:flex;gap:7px}form input{flex:1;border:1px solid var(--line);backgro
 video{width:100%;border-radius:5px;margin-top:8px}
 @media(max-width:940px){main{grid-template-columns:minmax(0,1fr);padding:10px;gap:10px}#stage{height:auto;aspect-ratio:16/11}#order li:nth-child(n+6){display:none}#map{width:104px;height:75px}.hud{font-size:13px}#flag{top:auto;bottom:12px}#pad:not([hidden])~#flag{bottom:88px}}
 </style>
-<header><div><h1 data-t="title"></h1><p class="m" id="mode"></p></div><button id="lang"></button></header>
+<header><div><h1 data-t="title"></h1><p class="m"><span id="by"></span> · <span id="mode"></span></p></div><button id="lang"></button></header>
 <main><section>
 <div id="stage"><canvas id="gl"></canvas><ol id="order" class="hud"></ol><canvas id="map" class="hud" width="256" height="184"></canvas><div id="pad" hidden><span><button id="pl" data-l="left">◀</button><button id="pr" data-l="right">▶</button></span><button id="pb" data-t="brakeBtn"></button></div>
 <div id="flag" class="hud" hidden data-t="yellow"></div><div id="kmh" class="hud"><b>0</b> <span data-t="kmh"></span></div><div id="load" class="hud" data-t="loading"></div></div>
