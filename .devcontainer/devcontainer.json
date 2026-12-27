@@ -1,0 +1,7 @@
+{
+  "name": "EdgeCam",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y cmake ninja-build libsqlite3-dev ffmpeg && pip install -r requirements.txt && cmake -S . -B build -G Ninja && cmake --build build",
+  "forwardPorts": [8080],
+  "portsAttributes": { "8080": { "label": "EdgeCam Lab", "onAutoForward": "openBrowser" } }
+}

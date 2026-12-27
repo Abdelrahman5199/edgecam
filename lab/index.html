@@ -1,0 +1,51 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>EdgeCam Lab</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#17211d;--mute:#5a6963;--line:#d5dcd8;--acc:#0b6e4f;--bad:#b3261e;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#111614;--card:#1a211e;--ink:#e6ece9;--mute:#9aa9a2;--line:#313b36;--acc:#4cc29a;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Noto Sans Arabic",sans-serif}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 10px}#health{font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;padding:16px;max-width:1240px;margin:auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}main>div{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
+#view{position:relative;background:#000;aspect-ratio:16/9;border-radius:6px;overflow:hidden;direction:ltr}#view canvas,#view video{width:100%;height:100%;display:block}
+#msg{position:absolute;inset:0;display:none;place-items:center;color:#fff;background:#000b;font-weight:600;direction:rtl}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}button,input{font:inherit;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 14px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--card)}button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.danger{color:var(--bad);border-color:var(--bad)}.m{color:var(--mute);font-size:14px}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 0}dt{font-size:13px;color:var(--mute)}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+ul{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+form{display:flex;gap:8px}form input{flex:1;min-width:0}#ans{min-height:48px;margin:10px 0 0}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr);padding:10px}}
+</style></head><body>
+<header><h1>EdgeCam Lab</h1><span id="health" role="status">جاري الاتصال</span></header>
+<main><div>
+<section><div id="view"><canvas id="live" width="640" height="360"></canvas><video id="clip" controls playsinline hidden></video><div id="msg"></div></div>
+<div class="row"><button id="back" hidden>ارجع للبث المباشر</button></div>
+<dl><div><dt>الفريمات/ثانية</dt><dd id="fps">-</dd></div><div><dt>فريمات تالفة</dt><dd id="corrupt">-</dd></div><div><dt>مساحة المقاطع</dt><dd id="used">-</dd></div></dl></section>
+<section><h2>المشهد</h2><div class="row"><button data-spawn="person">شخص يعدّي</button><button data-spawn="vehicle">عربية تعدّي</button><button data-set="light" data-on="night" data-off="day">ليل</button><button data-set="rain">مطر</button><button data-set="auto">حركة تلقائية</button></div>
+<h2 style="margin-top:18px">حقن أعطال</h2><div class="row"><button data-set="fault" data-on="signal_loss" data-off="none">قطع الإشارة</button><button data-set="fault" data-on="freeze" data-off="none">تجميد الصورة</button><button data-set="fault" data-on="corrupt" data-off="none">فريمات تالفة</button><button id="power" class="danger">اقطع الكهرباء</button></div></section>
+</div><div>
+<section><h2>اسأل الـ agent</h2><form id="ask"><input id="q" aria-label="سؤالك" placeholder="مين عدّى في آخر ساعة؟" required><button>اسأل</button></form><p id="ans" class="m" aria-live="polite">بيجاوب من سجل الأحداث، من غير إنترنت.</p></section>
+<section><h2>الأحداث</h2><ul id="events"><li class="m">مفيش أحداث لسه. خلّي شخص يعدّي.</li></ul></section>
+</div></main>
+<script>
+const $=i=>document.getElementById(i),N={person:'شخص',vehicle:'عربية',unknown:'حركة'},S={recording:'بيتسجل',failed:'التسجيل فشل',expired:'المقطع اتمسح',recovered:'مسترجع'},H={ok:'شغالة',no_signal:'مفيش إشارة',frozen:'الصورة مجمّدة',connecting:'جاري الاتصال'};
+let st={},lab={},playing=false,last='';
+const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()};
+const get=async u=>{const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.json()};
+const ctx=$('live').getContext('2d');
+async function frame(){try{if(!playing&&!document.hidden){const [r,s]=await Promise.all([fetch('/live.jpg'),get('/api/status')]);if(!r.ok)throw 0;st=s;const b=await createImageBitmap(await r.blob());ctx.drawImage(b,0,0,640,360);
+ctx.lineWidth=2;ctx.font='bold 14px sans-serif';for(const o of st.blobs||[]){ctx.strokeStyle=ctx.fillStyle='#ffd54a';ctx.strokeRect(o.x,o.y,o.w,o.h);ctx.fillText(o.label,o.x+2,Math.max(14,o.y-5))}}}catch(e){}setTimeout(frame,110)}
+async function status(){try{lab=await get('/lab/state');for(const b of document.querySelectorAll('[data-set]')){const v=lab[b.dataset.set];b.setAttribute('aria-pressed',b.dataset.on?v===b.dataset.on:!!v)}$('power').textContent=lab.power?'اقطع الكهرباء':'رجّع الكهرباء';
+st=await get('/api/status');$('health').textContent=H[st.health]+(st.event?' · بيسجّل':'');$('health').style.color=st.health==='ok'?'var(--acc)':'var(--bad)';$('fps').textContent=st.fps.toFixed(1);$('corrupt').textContent=st.corrupt;$('used').textContent=(st.used_bytes/1048576).toFixed(1)+' MB'}
+catch(e){st={};$('health').textContent=lab.power===false?'الجهاز مطفي':'مفيش رد';$('health').style.color='var(--bad)'}
+const bad=!playing&&(lab.power===false?'الكهرباء مقطوعة':st.health&&st.health!=='ok'?H[st.health]:'');$('msg').style.display=bad?'grid':'none';$('msg').textContent=bad||'';setTimeout(status,300)}
+function play(id){playing=true;$('clip').hidden=false;$('live').style.display='none';$('back').hidden=false;$('clip').src='/api/clip/'+id;$('clip').play().catch(()=>{});$('view').scrollIntoView({block:'nearest'})}
+$('back').onclick=()=>{playing=false;$('clip').pause();$('clip').removeAttribute('src');$('clip').hidden=true;$('live').style.display='';$('back').hidden=true};
+async function events(){try{const e=await get('/api/events?limit=30'),k=JSON.stringify(e);if(k!==last&&e.length){last=k;$('events').replaceChildren(...e.map(x=>{const l=document.createElement('li'),t=document.createElement('span');t.textContent=N[x.label]+' · '+new Date(x.start_ms).toLocaleTimeString('ar-EG');l.append(t);if(['ready','recovered'].includes(x.clip_status)){const b=document.createElement('button');b.textContent=x.clip_status==='recovered'?'شغّل (مسترجع)':'شغّل';b.onclick=()=>play(x.id);l.append(b)}else{const s=document.createElement('span');s.className='m';s.textContent=S[x.clip_status];l.append(s)}return l}))}}catch(e){}setTimeout(events,1000)}
+document.querySelectorAll('[data-spawn]').forEach(b=>b.onclick=()=>post('/lab/spawn',{kind:b.dataset.spawn}));
+document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{const on=b.getAttribute('aria-pressed')==='true';post('/lab/set',{[b.dataset.set]:b.dataset.on?(on?b.dataset.off:b.dataset.on):!on})});
+$('power').onclick=()=>post('/lab/power',{on:!lab.power});
+$('ask').onsubmit=async e=>{e.preventDefault();const r=await post('/agent',{q:$('q').value});$('ans').textContent=r.text||'الجهاز مطفي، رجّع الكهرباء الأول.'};
+frame();status();events();
+</script></body></html>
