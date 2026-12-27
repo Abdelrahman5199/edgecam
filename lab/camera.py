@@ -1,5 +1,5 @@
 """Virtual camera: renders a scene and streams it to nvrd over a Unix socket."""
-import os, random, socket, struct, threading, time, zlib
+import os, queue, random, socket, struct, threading, time, zlib
 import cv2
 import numpy as np
 
@@ -60,8 +60,10 @@ class Actor:
 
 
 class VirtualCamera(threading.Thread):
-    def __init__(self, path):
+    def __init__(self, path, external=False):
+        """external: frames come from the 3D page through push(), not from render()."""
         super().__init__(daemon=True)
+        self.external, self.inbox = external, queue.Queue(4)
         self.path = path
         self.lock = threading.Lock()
         self.actors, self.log = [], []          # log is the ground truth for tests
@@ -72,6 +74,16 @@ class VirtualCamera(threading.Thread):
         rng = np.random.default_rng(1)
         self.noise_bank = [rng.standard_normal((H * 3 // 2, W)).astype(np.float32) for _ in range(12)]
         self.day = background()
+
+    def push(self, jpeg, ts_ms):
+        img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        if img is None or img.shape != (H, W, 3):
+            raise ValueError("expected a 640x360 JPEG")
+        item = (cv2.cvtColor(img, cv2.COLOR_BGR2YUV_I420).tobytes(), int(ts_ms * 1000))
+        try:
+            self.inbox.put_nowait(item)
+        except queue.Full:
+            pass  # nvrd is off or behind: a camera drops frames, it never waits
 
     def spawn(self, kind, direction=None):
         if kind not in KINDS:
@@ -146,15 +158,24 @@ class VirtualCamera(threading.Thread):
             if self.auto and time.monotonic() > self.next_auto:
                 self.spawn(random.choice(KINDS))
                 self.next_auto = time.monotonic() + random.uniform(10, 18)
+            ts = time.time_ns() // 1000
+            if self.external:
+                try:
+                    fresh, ts = self.inbox.get(timeout=0.2)
+                except queue.Empty:
+                    conn.send(b"")
+                    continue
             if data is None or self.fault != "freeze":
-                data = self.render(1 / FPS)
+                data = fresh if self.external else self.render(1 / FPS)
             crc, payload = zlib.crc32(data), data
             if self.fault == "corrupt" and random.random() < 0.3:
                 bad = bytearray(data)
                 bad[random.randrange(len(bad))] ^= 0x40
                 payload = bytes(bad)
             seq += 1
-            conn.sendall(struct.pack("<4sHHIIQII", b"ECF1", W, H, seq, 0, time.time_ns() // 1000, len(data), crc) + payload)
+            conn.sendall(struct.pack("<4sHHIIQII", b"ECF1", W, H, seq, 0, ts, len(data), crc) + payload)
+            if self.external:
+                continue
             due += 1 / FPS
             delay = due - time.monotonic()
             if delay > 0:

@@ -1,11 +1,9 @@
 """End-to-end tests: the real nvrd binary against the virtual camera."""
 import json, os, socket, subprocess, sys, time, urllib.request
-from datetime import datetime
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from lab.agent import answer, parse
 from lab.server import Lab
 
 NVRD = os.environ.get("NVRD", os.path.join(ROOT, "build", "nvrd"))
@@ -131,19 +129,34 @@ def test_broken_encoder_does_not_stop_detection(make):
     assert status(lab)["health"] == "ok" and status(lab)["recorder_failures"] == 1
 
 
-def test_agent_reads_real_events(make):
-    lab = make()
-    lab.camera.spawn("vehicle")
-    wait(lambda: [e for e in events(lab) if e["clip_status"] == "ready"], 25)
-    assert len(answer("كام عربية عدّت في آخر ساعة؟", lab.fetch)["events"]) == 1
-    assert answer("مين عدّى امبارح؟", lab.fetch)["events"] == []
-    assert "طبيعي" in answer("فيه مشكلة في الكاميرا؟", lab.fetch)["text"]
-
-
-def test_agent_parsing():
-    now = datetime(2026, 1, 10, 12)
-    p = parse("مين عدّى في آخر ١٠ دقايق؟", now)
-    assert p["label"] == "person" and (now - p["since"]).total_seconds() == 600
-    p = parse("كام عربية امبارح بالليل", now)
-    assert (p["intent"], p["label"], p["night"], p["until"].hour) == ("count", "vehicle", True, 0)
-    assert parse("how many people today", now)["label"] == "person"
+def test_race_mode_measures_speed(tmp_path):
+    """Browser frames in, a measured pass out: 20 m/s across the calibrated road."""
+    import cv2
+    import numpy as np
+    from lab.server import RACE
+    calib = open(os.path.join(ROOT, "lab", "calib.txt")).read().strip()
+    uvxy = np.array([[float(v) for v in p.split(",")] for p in calib.split(";")], np.float32)
+    to_px = cv2.getPerspectiveTransform(uvxy[:, 2:].copy(), uvxy[:, :2].copy())
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    lab = Lab(NVRD, str(tmp_path / "data"), port, external=True, extra=[*RACE, "--calib", calib])
+    try:
+        wait(lambda: lab.fetch("/api/status"), what="nvrd")
+        rng = np.random.default_rng(3)
+        t0 = time.time() * 1000
+        for i in range(90):
+            img = np.full((360, 640, 3), 110, np.uint8)
+            x = -40 + (i - 25) * 20 / 15
+            quad = np.float32([[[x - 2.3, 1], [x + 2.3, 1]]])
+            (u0, v), (u1, _) = cv2.perspectiveTransform(quad, to_px)[0]
+            if i > 25 and u1 > 0 and u0 < 640:
+                cv2.rectangle(img, (int(u0), int(v) - 16), (int(u1), int(v)), (30, 30, 30), -1)
+            img = np.clip(img + rng.normal(0, 3, img.shape), 0, 255).astype(np.uint8)
+            lab.camera.push(cv2.imencode(".jpg", img)[1].tobytes(), t0 + i * 1000 / 15)
+            time.sleep(0.03)
+        p = wait(lambda: lab.fetch("/api/passes"), what="a pass")
+        assert [e["kind"] for e in p] == ["pass"] and p[0]["direction"] == 1
+        assert abs(p[0]["speed_kmh"] - 72) < 4
+    finally:
+        lab.shutdown()

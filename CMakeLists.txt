@@ -9,7 +9,7 @@ endif()
 option(EDGECAM_SANITIZE "Build with ASan and UBSan" OFF)
 find_package(Threads REQUIRED)
 find_package(SQLite3 REQUIRED)
-add_library(edgecam_core STATIC src/frame.cpp src/source.cpp src/motion.cpp
+add_library(edgecam_core STATIC src/frame.cpp src/source.cpp src/motion.cpp src/tracker.cpp
   src/store.cpp src/recorder.cpp src/http.cpp)
 target_include_directories(edgecam_core PUBLIC src)
 target_link_libraries(edgecam_core PUBLIC Threads::Threads SQLite::SQLite3)

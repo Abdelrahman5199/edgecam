@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -8,6 +9,7 @@
 #include "motion.hpp"
 #include "recorder.hpp"
 #include "store.hpp"
+#include "tracker.hpp"
 using namespace edgecam;
 static int failed = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failed; std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #x); } } while (0)
@@ -39,9 +41,9 @@ int main() {
   int s = 0;
   for (; s < 40; ++s) CHECK(d.process(scene(s, 140)).blobs.empty());
   auto r = d.process(scene(++s, 140, 100, 30, 80));
-  CHECK(r.blobs.size() == 1 && classify(r.blobs[0]) == "person");
+  CHECK(r.blobs.size() == 1 && label_of(r.blobs[0]) == Label::Person);
   r = d.process(scene(++s, 140, 100, 90, 40));
-  CHECK(!r.blobs.empty() && classify(r.blobs[0]) == "vehicle");
+  CHECK(!r.blobs.empty() && label_of(r.blobs[0]) == Label::Vehicle);
   CHECK(d.process(scene(++s, 125)).blobs.empty());  // exposure drift alone
   Frame half = scene(++s, 140);                      // sudden large change
   for (int y = 0; y < 180; ++y) for (int x = 0; x < 320; ++x) half.i420[size_t(y * 320 + x)] = uint8_t(x);
@@ -95,6 +97,28 @@ int main() {
     CHECK(!std::filesystem::exists(rec.clip_path(2)) && std::filesystem::exists(rec.clip_path(3)));
     CHECK(qs.query({}).size() == 4 && qs.clips_oldest_first().front().id == 3);
     std::filesystem::remove_all(dir);
+  }
+  {  // tracker: 640 px = 64 m, so 0.1 m per pixel
+    Homography hg;
+    CHECK(hg.set({{{0, 0, 0, 0}, {640, 0, 64, 0}, {640, 360, 64, 36}, {0, 360, 0, 36}}}));
+    CHECK(!Homography{}.set({{{0, 0, 0, 0}, {1, 0, 1, 0}, {2, 0, 2, 0}, {3, 0, 3, 0}}}));
+    Tracker tr;
+    tr.calibrate(hg);
+    std::vector<TrackEvent> ev;
+    // Two cars side by side, both at 40 px per 1/15 s = 216 km/h, opposite ways.
+    for (int i = 0; i < 24; ++i) {
+      std::vector<Blob> b;
+      const int x = -20 + i * 40;
+      if (x > 0 && x < 580) { b.push_back({x, 100, 60, 20, .01}); b.push_back({580 - x, 220, 60, 20, .01}); }
+      for (auto& e : tr.update(b, 640, 360, i * 1000.0 / 15)) ev.push_back(e);
+    }
+    CHECK(ev.size() == 2);
+    for (auto& e : ev) CHECK(e.kind == TrackEvent::Pass && e.label == Label::Vehicle && std::fabs(e.speed_kmh - 216) < 1);
+    CHECK(ev.size() == 2 && ev[0].direction == -ev[1].direction);
+    ev.clear();
+    for (int i = 0; i < 40; ++i)  // drives in, then stops
+      for (auto& e : tr.update({{std::min(20 + i * 20, 300), 100, 60, 20, .01}}, 640, 360, 5000 + i * 1000.0 / 15)) ev.push_back(e);
+    CHECK(ev.size() == 1 && ev[0].kind == TrackEvent::Stopped);
   }
   std::printf("%d checks, %d failed\n", checks, failed);
   return failed != 0;

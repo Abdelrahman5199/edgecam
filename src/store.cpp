@@ -48,6 +48,9 @@ Store::Store(const std::string& path) {
        "start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL DEFAULT 0,"
        "label TEXT NOT NULL DEFAULT 'unknown', clip_status TEXT NOT NULL DEFAULT 'recording',"
        "peak_area REAL NOT NULL DEFAULT 0, clip_bytes INTEGER NOT NULL DEFAULT 0);"
+       "CREATE TABLE IF NOT EXISTS passes(id INTEGER PRIMARY KEY AUTOINCREMENT, t_ms INTEGER NOT NULL,"
+       "kind TEXT NOT NULL, label TEXT NOT NULL, speed_kmh REAL NOT NULL, direction INTEGER NOT NULL);"
+       "CREATE INDEX IF NOT EXISTS passes_t ON passes(t_ms);"
        "CREATE INDEX IF NOT EXISTS events_start ON events(start_ms);");
 }
 Store::~Store() { sqlite3_close(db_); }
@@ -66,6 +69,10 @@ void Store::end_event(int64_t id, int64_t end_ms, const std::string& label, doub
   Stmt(db_, "UPDATE events SET end_ms=?,label=?,peak_area=? WHERE id=?")
       .bind(end_ms).bind(label).bind(peak).bind(id).step();
 }
+void Store::set_label(int64_t id, const std::string& label) {
+  std::lock_guard<std::mutex> l(mu_);
+  Stmt(db_, "UPDATE events SET label=? WHERE id=?").bind(label).bind(id).step();
+}
 void Store::set_clip(int64_t id, const std::string& status, int64_t bytes) {
   std::lock_guard<std::mutex> l(mu_);
   Stmt(db_, "UPDATE events SET clip_status=?,clip_bytes=? WHERE id=?").bind(status).bind(bytes).bind(id).step();
@@ -83,6 +90,19 @@ std::vector<Event> Store::query(const EventQuery& q) {
   return select(std::string("WHERE ") + (q.label.empty() ? "" : "label=? AND ") +
                 "start_ms>=? AND start_ms<=? ORDER BY start_ms DESC LIMIT ?",
                 {q.since_ms, q.until_ms, q.limit}, q.label);
+}
+void Store::add_pass(const Pass& p) {
+  std::lock_guard<std::mutex> l(mu_);
+  Stmt(db_, "INSERT INTO passes(t_ms,kind,label,speed_kmh,direction) VALUES(?,?,?,?,?)")
+      .bind(p.t_ms).bind(p.kind).bind(p.label).bind(p.speed_kmh).bind(int64_t(p.direction)).step();
+}
+std::vector<Pass> Store::passes(int64_t since, int limit) {
+  std::lock_guard<std::mutex> l(mu_);
+  Stmt s(db_, "SELECT id,t_ms,kind,label,speed_kmh,direction FROM passes WHERE t_ms>=? ORDER BY id DESC LIMIT ?");
+  s.bind(since).bind(int64_t(limit));
+  std::vector<Pass> out;
+  while (s.step()) out.push_back({s.i(0), s.i(1), s.t(2), s.t(3), s.d(4), int(s.i(5))});
+  return out;
 }
 std::vector<Event> Store::unfinished() {
   return select("WHERE end_ms=0 OR clip_status='recording' ORDER BY id", {}, "");

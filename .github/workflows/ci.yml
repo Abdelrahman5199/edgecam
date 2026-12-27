@@ -19,6 +19,7 @@ jobs:
       - run: cmake -S . -B build -G Ninja && cmake --build build
       - run: ctest --test-dir build --output-on-failure
       - run: python -m pytest -q tests
+      - run: node --test tests/lab.test.mjs
   sanitizers:
     runs-on: ubuntu-24.04
     steps:

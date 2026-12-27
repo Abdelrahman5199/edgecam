@@ -2,7 +2,9 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#ifndef EDGECAM_WASM  // <memory> pulls in pthreads
 #include <memory>
+#endif
 #include <vector>
 namespace edgecam {
 struct Frame {
@@ -12,7 +14,9 @@ struct Frame {
   uint32_t crc = 0;
   std::vector<uint8_t> i420;
 };
+#ifndef EDGECAM_WASM
 using FramePtr = std::shared_ptr<const Frame>;
+#endif
 
 // 32-byte little-endian header:
 // magic[4] width:u16 height:u16 seq:u32 reserved:u32 ts_us:u64 length:u32 crc32:u32

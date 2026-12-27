@@ -16,6 +16,7 @@
 #include "recorder.hpp"
 #include "source.hpp"
 #include "store.hpp"
+#include "tracker.hpp"
 using namespace edgecam;
 namespace {
 std::atomic<bool> g_stop{false};
@@ -23,12 +24,29 @@ void on_signal(int) { g_stop = true; }
 struct Options {
   std::string camera = "/tmp/edgecam.sock", data = "./data", encoder = "ffmpeg";
   int port = 8090, fps = 15, quota_mb = 200;
+  double min_area = MotionConfig{}.min_area;
+  int absorb = MotionConfig{}.absorb_frames;
+  bool ignore_light = false;
+  Homography calib;
 };
 int to_int(const std::string& s, const std::string& name) {
   int v = 0;
   auto r = std::from_chars(s.data(), s.data() + s.size(), v);
   if (r.ec != std::errc() || r.ptr != s.data() + s.size() || v <= 0) throw std::runtime_error("bad value for " + name);
   return v;
+}
+// "u,v,x,y;u,v,x,y;u,v,x,y;u,v,x,y": image pixels to metres on the road.
+Homography parse_calib(const std::string& s) {
+  std::array<std::array<double, 4>, 4> p{};
+  std::istringstream in(s);
+  for (size_t i = 0; i < 16; ++i) {
+    char sep = 0;
+    if (!(in >> p[i / 4][i % 4])) throw std::runtime_error("bad --calib");
+    if (i < 15 && (!(in >> sep) || sep != (i % 4 == 3 ? ';' : ','))) throw std::runtime_error("bad --calib");
+  }
+  Homography h;
+  if (!h.set(p)) throw std::runtime_error("degenerate --calib");
+  return h;
 }
 Options parse(int argc, char** argv) {
   Options o;
@@ -41,6 +59,10 @@ Options parse(int argc, char** argv) {
     else if (k == "--encoder") o.encoder = v;
     else if (k == "--port") o.port = to_int(v, k);
     else if (k == "--fps") o.fps = to_int(v, k);
+    else if (k == "--calib") o.calib = parse_calib(v);
+    else if (k == "--min-area-ppm") o.min_area = to_int(v, k) / 1e6;
+    else if (k == "--absorb-frames") o.absorb = std::min(to_int(v, k), 250);
+    else if (k == "--ignore-light") o.ignore_light = to_int(v, k) == 1;
     else if (k == "--quota-mb") o.quota_mb = to_int(v, k);
     else throw std::runtime_error("unknown option " + k);
   }
@@ -49,7 +71,7 @@ Options parse(int argc, char** argv) {
 struct Shared {
   std::mutex mu;
   FramePtr latest;
-  std::vector<Blob> blobs;
+  std::vector<Track> tracks;
   std::string health = "connecting";
   double fps = 0;
   std::atomic<uint64_t> frames{0}, corrupt{0}, reconnects{0}, scene_changes{0};
@@ -77,10 +99,12 @@ Response handle(const Request& r, Shared& sh, Store& st, Recorder& rec) {
       << ",\"reconnects\":" << sh.reconnects << ",\"scene_changes\":" << sh.scene_changes << ",\"event\":" << sh.event
       << ",\"recorder_failures\":" << rec.failures() << ",\"recorder_dropped\":" << rec.dropped()
       << ",\"used_bytes\":" << rec.used_bytes() << ",\"blobs\":[";
-    for (size_t i = 0; i < sh.blobs.size(); ++i) {
-      const auto& b = sh.blobs[i];
+    for (size_t i = 0; i < sh.tracks.size(); ++i) {
+      const auto& t = sh.tracks[i];
+      const auto& b = t.box;
       o << (i ? "," : "") << "{\"x\":" << b.x << ",\"y\":" << b.y << ",\"w\":" << b.w << ",\"h\":" << b.h
-        << ",\"label\":\"" << classify(b) << "\"}";
+        << ",\"id\":" << t.id << ",\"speed_kmh\":" << t.speed_kmh << ",\"stopped\":" << (t.stopped ? "true" : "false")
+        << ",\"label\":\"" << name_of(t.label) << "\"}";
     }
     o << "]}";
     return {200, "application/json", o.str(), ""};
@@ -94,6 +118,17 @@ Response handle(const Request& r, Shared& sh, Store& st, Recorder& rec) {
     std::string o = "[";
     for (const auto& e : st.query(q)) o += (o.size() > 1 ? "," : "") + event_json(e);
     return {200, "application/json", o + "]", ""};
+  }
+  if (r.path == "/api/passes") {
+    std::ostringstream o;
+    o << "[";
+    bool first = true;
+    for (const auto& p : st.passes(qnum(r, "since", 0), int(std::clamp<int64_t>(qnum(r, "limit", 100), 1, 1000)))) {
+      o << (first ? "" : ",") << "{\"id\":" << p.id << ",\"t_ms\":" << p.t_ms << ",\"kind\":\"" << p.kind << "\",\"label\":\""
+        << p.label << "\",\"speed_kmh\":" << p.speed_kmh << ",\"direction\":" << p.direction << "}";
+      first = false;
+    }
+    return {200, "application/json", o.str() + "]", ""};
   }
   if (r.path.rfind("/api/clip/", 0) == 0) {
     int64_t id = 0;
@@ -116,7 +151,18 @@ Response handle(const Request& r, Shared& sh, Store& st, Recorder& rec) {
 }
 void pipeline(const Options& opt, Shared& sh, Store& store, Recorder& rec) {
   SocketSource src(opt.camera, 1500);
-  MotionDetector det;
+  MotionConfig mc;
+  mc.min_area = opt.min_area;
+  mc.absorb_frames = opt.absorb;
+  mc.ignore_light = opt.ignore_light;
+  MotionDetector det(mc);
+  Tracker tracker;
+  tracker.calibrate(opt.calib);
+  auto save = [&](const std::vector<TrackEvent>& ev) {
+    static const char* kinds[] = {"pass", "stopped", "person"};
+    for (const auto& e : ev)
+      store.add_pass({0, int64_t(e.t_ms), kinds[int(e.kind)], name_of(e.label), e.speed_kmh, e.direction});
+  };
   std::deque<FramePtr> preroll;
   std::map<std::string, int> votes;
   const size_t pre = size_t(opt.fps * 2);
@@ -125,6 +171,7 @@ void pipeline(const Options& opt, Shared& sh, Store& store, Recorder& rec) {
   int64_t event = 0, last_ms = 0;
   uint32_t last_crc = 0;
   double peak = 0;
+  std::string stored_label;
   bool connected = false;
   auto t0 = std::chrono::steady_clock::now();
   int n = 0;
@@ -165,9 +212,10 @@ void pipeline(const Options& opt, Shared& sh, Store& store, Recorder& rec) {
       end_event();
       preroll.clear();
       hits = same = 0;
-      det = MotionDetector{};
+      det = MotionDetector(mc);
+      save(tracker.flush());
       std::lock_guard<std::mutex> l(sh.mu);
-      sh.blobs.clear();
+      sh.tracks.clear();
       sh.fps = 0;
       continue;
     }
@@ -185,10 +233,12 @@ void pipeline(const Options& opt, Shared& sh, Store& store, Recorder& rec) {
     last_ms = int64_t(f->ts_us / 1000);
     auto m = det.process(*f);
     if (m.scene_change) ++sh.scene_changes;
+    save(tracker.update(m.blobs, f->width, f->height, double(f->ts_us) / 1000.0));
     const bool motion = !m.blobs.empty();
     if (motion) {
       peak = std::max(peak, m.blobs[0].area);
-      ++votes[classify(m.blobs[0])];
+      // Only bodies fully inside the image have a shape worth voting on.
+      for (const auto& t : tracker.tracks()) if (t.label != Label::Unknown) ++votes[name_of(t.label)];
     }
     preroll.push_back(f);
     if (preroll.size() > pre) preroll.pop_front();
@@ -196,7 +246,8 @@ void pipeline(const Options& opt, Shared& sh, Store& store, Recorder& rec) {
       hits = motion ? hits + 1 : 0;
       if (hits == 0) { votes.clear(); peak = 0; }
       if (hits >= 4 && !frozen) {
-        event = store.begin_event(last_ms, best_label());
+        stored_label = best_label();
+        event = store.begin_event(last_ms, stored_label);
         sh.event = event;
         quiet = length = 0;
         rec.begin(event);
@@ -204,6 +255,8 @@ void pipeline(const Options& opt, Shared& sh, Store& store, Recorder& rec) {
       }
     } else {
       rec.push(f);
+      // Store the label as soon as it is known, so that a power cut keeps it.
+      if (const auto now = best_label(); now != stored_label) store.set_label(event, stored_label = now);
       quiet = motion && !frozen ? 0 : quiet + 1;
       if (quiet >= quiet_limit || ++length >= max_frames) { end_event(); hits = 0; votes.clear(); peak = 0; }
     }
@@ -212,7 +265,7 @@ void pipeline(const Options& opt, Shared& sh, Store& store, Recorder& rec) {
     const double dt = std::chrono::duration<double>(now - t0).count();
     std::lock_guard<std::mutex> l(sh.mu);
     sh.latest = f;
-    sh.blobs = std::move(m.blobs);
+    sh.tracks = tracker.tracks();
     if (dt >= 1) { sh.fps = n / dt; n = 0; t0 = now; }
   }
   end_event();

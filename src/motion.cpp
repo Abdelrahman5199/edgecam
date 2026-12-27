@@ -39,6 +39,24 @@ MotionResult MotionDetector::process(const Frame& f) {
   std::vector<float> d(n);
   for (size_t i = 0; i < n; ++i) d[i] = img[i] - bg_[i];
   const float shift = median(d);  // removes global exposure drift
+  std::vector<uint8_t> light(n);
+  if (cfg_.ignore_light) {
+    // Light added to a surface brightens it evenly. A car this small in the
+    // image always has an edge (window, tyre, livery) within one cell.
+    for (int y = 1; y < h - 1; ++y)
+      for (int x = 1; x < w - 1; ++x) {
+        const size_t c = size_t(y * w + x);
+        if (d[c] - shift <= 0) continue;
+        float lo = d[c], hi = d[c];
+        for (int j = -1; j <= 1; ++j)
+          for (int i = -1; i <= 1; ++i) {
+            const float v = d[size_t((y + j) * w + x + i)];
+            lo = std::min(lo, v);
+            hi = std::max(hi, v);
+          }
+        light[c] = hi - lo < 8 + 0.25f * (d[c] - shift);
+      }
+  }
   for (auto& v : d) v = std::fabs(v - shift);
   // Capped, so that a large scene change cannot pass itself off as sensor noise.
   const float thr = float(std::clamp(cfg_.noise_gain * double(median(d)), cfg_.min_threshold, cfg_.max_threshold));
@@ -62,6 +80,7 @@ MotionResult MotionDetector::process(const Frame& f) {
     out.warming_up = true;
     return out;
   }
+  for (size_t i = 0; i < n; ++i) if (light[i]) fg[i] = 0;
   // Drop isolated pixels (rain, noise), then close one-cell gaps.
   std::vector<uint8_t> clean(n);
   for (int y = 1; y < h - 1; ++y)
@@ -96,15 +115,15 @@ MotionResult MotionDetector::process(const Frame& f) {
           }
     }
     const double area = double(cells) / double(n);
-    if (area >= cfg_.min_area)
-      out.blobs.push_back({x0 * 4, y0 * 4, (x1 - x0 + 1) * 4, (y1 - y0 + 1) * 4, area});
+    if (area < cfg_.min_area) continue;
+    // Take the dilation ring back off: a box one cell too low reads as a car
+    // nearer to the camera, which made measured speeds about 6% too small.
+    if (x1 - x0 > 2 && x0 > 0) ++x0;
+    if (x1 - x0 > 2 && x1 < w - 1) --x1;
+    if (y1 - y0 > 2) { ++y0; --y1; }
+    out.blobs.push_back({x0 * 4, y0 * 4, (x1 - x0 + 1) * 4, (y1 - y0 + 1) * 4, area});
   }
   std::sort(out.blobs.begin(), out.blobs.end(), [](auto& a, auto& b) { return a.area > b.area; });
   return out;
-}
-std::string classify(const Blob& b) {
-  if (b.h > b.w * 1.3) return "person";
-  if (b.w > b.h * 1.3) return "vehicle";
-  return "unknown";
 }
 }  // namespace edgecam
