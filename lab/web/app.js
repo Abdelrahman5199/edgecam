@@ -68,7 +68,7 @@ $('lang').onclick = () => { S.lang = S.lang === 'ar' ? 'en' : 'ar'; save(); text
 const note = m => { $('tnote').textContent = m; };
 $('stop').onclick = () => note(race.stopCar() ? t().hold : t().busy);
 $('walk').onclick = () => note(race.sendPerson() ? t().walkGo : t().busy);
-const score = () => ({ ai: aiCount, real: race.truth.filter(e => e.t > scoreFrom && e.t < race.t - 1.2).length, err: errs.length ? +(errs.reduce((a, b) => a + b, 0) / errs.length).toFixed(1) : null });
+const score = () => ({ ai: aiCount, real: race.truth.filter(e => e.t > scoreFrom && e.t < race.t - 0.5).length, err: errs.length ? +(errs.reduce((a, b) => a + b, 0) / errs.length).toFixed(1) : null });
 const reply = q => { $('ans').textContent = ask(q, { log, limit: S.limit, now: Date.now(), health: health === 'learn' ? 'ok' : health, corrupt, score: score() }); };
 $('ask').onsubmit = e => { e.preventDefault(); if ($('q').value.trim()) reply($('q').value); };
 const KEYS = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowDown: 'brake', s: 'brake', ' ': 'brake' };
@@ -82,7 +82,7 @@ function showHealth() {
   $('over').hidden = health !== 'loss' || !!replay; $('over').textContent = t().h.loss;
 }
 function processFeed() {
-  if (S.fault === 'loss') { if (health !== 'loss') { health = 'loss'; tracks = []; vis.reset(); scoreFrom = 1e9; showHealth(); } return; }
+  if (S.fault === 'loss') { if (health !== 'loss') { health = 'loss'; resetAi(); scoreFrom = 1e9; showHealth(); } return; }
   if (health === 'loss') { health = 'learn'; settle = race.t + 1.2; scoreFrom = race.t + 1.5; aiCount = 0; errs = []; showHealth(); }
   if (S.fault !== 'freeze' || !frames) {
     const d = img.data, k = S.noise / 30; let g = Math.random() * 65536 | 0;
