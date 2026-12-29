@@ -22,7 +22,7 @@ const TXT = {
     dstat: s => `${s.fps.toFixed(1)} frames/s, ${s.corrupt} corrupt frames, ${(s.used_bytes / 1048576).toFixed(1)} MB of clips`, clip: { ready: 'Play', recovered: 'Play (recovered)', recording: 'Recording', failed: 'Failed', expired: 'Deleted' }, ph: 'Type a question', hello: 'Ask me about anything the camera recorded.', chips: ['Fastest car?', 'How many cars passed?', 'Speed violations?', 'Any incidents?', 'AI accuracy?', 'Camera health?'], other: 'عربي' },
 };
 const $ = i => document.getElementById(i), el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
-const S = { lang: 'ar', light: 'day', wet: 'no', rate: '1', drive: 'no', fault: 'none', auto: 'yes', cam: 'tv', cars: 8, noise: 4, limit: 200, tab: 'scene' };
+const S = { lang: /^ar/i.test(navigator.language) ? 'ar' : 'en', light: 'day', wet: 'no', rate: '1', drive: 'no', fault: 'none', auto: 'yes', cam: 'tv', cars: 8, noise: 4, limit: 200, tab: 'scene' };
 const KEEP = ['lang', 'light', 'wet', 'auto', 'cam', 'cars', 'noise', 'limit'];
 try { const o = JSON.parse(localStorage.getItem('edgecam-lab') || '{}'); for (const k of KEEP) if (typeof o[k] === typeof S[k]) S[k] = o[k]; } catch { /* storage may be unavailable */ }
 const save = () => { try { localStorage.setItem('edgecam-lab', JSON.stringify(Object.fromEntries(KEEP.map(k => [k, S[k]])))); } catch { /* same */ } };

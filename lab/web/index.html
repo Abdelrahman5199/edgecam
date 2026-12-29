@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EdgeCam race lab</title>
 <meta name="claude:search" content="A 3D car racing simulator with a trackside AI camera. Watch or drive the cars, change weather and time of day, inject faults, and see C++ vision code compiled to WebAssembly count cars and measure their speed live. Arabic and English controls. Also known as a racing game, a speed camera demo or an embedded vision simulator.">
+<meta property="og:title" content="EdgeCam race lab"><meta property="og:description" content="Drive a 3D race while C++ vision code counts the cars and measures their speed, live in your browser.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;700&display=swap">
 <style>
@@ -45,7 +46,7 @@ form{display:flex;gap:7px}form input{flex:1;border:1px solid var(--line);backgro
 video{width:100%;border-radius:5px;margin-top:8px}
 @media(max-width:940px){main{grid-template-columns:minmax(0,1fr);padding:10px;gap:10px}#stage{height:auto;aspect-ratio:16/11}#order li:nth-child(n+6){display:none}#map{width:104px;height:75px}.hud{font-size:13px}#flag{top:auto;bottom:12px}#pad:not([hidden])~#flag{bottom:88px}}
 </style>
-<header><div><h1 data-t="title"></h1><p class="m"><span id="by"></span> · <span id="mode"></span></p></div><button id="lang"></button></header>
+<header><div><h1 data-t="title"></h1><p class="m"><span id="by"></span> · <span id="mode"></span> · <a href="https://github.com/Abdelrahman5199/edgecam" style="color:inherit">GitHub</a></p></div><button id="lang"></button></header>
 <main><section>
 <div id="stage"><canvas id="gl"></canvas><ol id="order" class="hud"></ol><canvas id="map" class="hud" width="256" height="184"></canvas><div id="pad" hidden><span><button id="pl" data-l="left">◀</button><button id="pr" data-l="right">▶</button></span><button id="pb" data-t="brakeBtn"></button></div>
 <div id="flag" class="hud" hidden data-t="yellow"></div><div id="kmh" class="hud"><b>0</b> <span data-t="kmh"></span></div><div id="load" class="hud" data-t="loading"></div></div>

@@ -5,6 +5,8 @@ By **Abdelrahman Kotb** ([@Abdelrahman5199](https://github.com/Abdelrahman5199))
 A trackside AI camera for embedded Linux, written in C++17, with a 3D racing
 simulator that lets you develop and test all of it without a board.
 
+**[Try it in your browser](https://abdelrahman5199.github.io/edgecam/)**
+
 ![EdgeCam race lab](docs/console.png)
 
 The same C++ detector and tracker run in two places: inside `nvrd`, the device
