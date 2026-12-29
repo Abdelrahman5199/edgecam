@@ -79,6 +79,9 @@ Replays of rendered footage, 22 seconds each, with 8 cars:
 | Day | 8 | 8 | about 3 km/h |
 | Floodlit night | 8 | 8 | about 3 km/h |
 
+These are from the browser build. In the same night replay, `nvrd` reported 10 cars
+instead of 8, and one of those speeds was 282 km/h instead of about 200.
+
 Counting is weaker in rain, in rain at night, and when cars overlap in the image.
 
 ## API
