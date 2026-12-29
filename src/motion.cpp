@@ -72,7 +72,9 @@ MotionResult MotionDetector::process(const Frame& f) {
   for (size_t i = 0; i < n; ++i) {
     age_[i] = fg[i] ? uint8_t(std::min(255, age_[i] + 1)) : uint8_t(0);
     const bool still = age_[i] > cfg_.absorb_frames;
-    const float a = warm ? 0.3f : still ? 0.15f : fg[i] ? 0.003f : 0.05f;
+    // Foreground never bleeds into the background before absorb_frames: otherwise
+    // a car that stops and drives off leaves a ghost behind.
+    const float a = warm ? 0.3f : still ? 0.15f : fg[i] ? 0.f : 0.05f;
     bg_[i] += a * (img[i] - bg_[i]);
   }
   ++seen_;

@@ -57,6 +57,15 @@ int main() {
     for (int i = 0; i < 90; ++i) g.process(scene(++k, 140));
     CHECK(g.process(scene(++k, 140)).blobs.empty());
   }
+  {  // a car that stops for 11 s and drives off must not leave a ghost
+    MotionConfig mc;
+    mc.absorb_frames = 225;
+    MotionDetector g(mc);
+    int k = 400;
+    for (int i = 0; i < 20; ++i) g.process(scene(++k, 140));
+    for (int i = 0; i < 165; ++i) CHECK(!g.process(scene(++k, 140, 100, 90, 40)).blobs.empty());
+    CHECK(g.process(scene(++k, 140)).blobs.empty());
+  }
   int64_t a, b;
   CHECK(parse_range("bytes=0-9", 100, a, b) && a == 0 && b == 9);
   CHECK(parse_range("bytes=90-", 100, a, b) && a == 90 && b == 99);
